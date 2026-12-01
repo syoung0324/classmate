@@ -51,6 +51,7 @@ body {
 .bg-forest-800 { background-color: var(--forest-800); }
 .bg-forest-800\/10 { background-color: rgba(27, 59, 47, 0.1); }
 .bg-forest-900 { background-color: var(--forest-900); }
+.bg-forest-950 { background-color: var(--forest-950); }
 .bg-forest-950\/60 { background-color: rgba(10, 25, 19, 0.6); }
 .bg-forest-950\/65 { background-color: rgba(10, 25, 19, 0.65); }
 .bg-forest-950\/70 { background-color: rgba(10, 25, 19, 0.7); }
@@ -69,7 +70,9 @@ body {
 .selection\:text-forest-900::selection { color: var(--forest-900); }
 
 .focus\:border-forest-700:focus { border-color: var(--forest-700); }
+.focus\:border-forest-800:focus { border-color: var(--forest-800); }
 .focus\:ring-forest-700\/20:focus { --tw-ring-color: rgba(36, 74, 60, 0.2); }
+.focus\:ring-forest-800\/20:focus { --tw-ring-color: rgba(27, 59, 47, 0.2); }
 
 .from-forest-900 {
   --tw-gradient-from: var(--forest-900) var(--tw-gradient-from-position);
@@ -82,6 +85,9 @@ body {
 }
 .to-forest-700 {
   --tw-gradient-to: var(--forest-700) var(--tw-gradient-to-position);
+}
+.to-forest-950 {
+  --tw-gradient-to: var(--forest-950) var(--tw-gradient-to-position);
 }
 
 /* LINE 品牌圖示微調 */
@@ -104,6 +110,16 @@ body {
 }
 .card-shadow:hover {
   box-shadow: 0 12px 28px -4px rgba(27, 59, 47, 0.12), 0 4px 10px -2px rgba(27, 59, 47, 0.06);
+}
+
+/* 密碼輸入錯誤晃動動畫 */
+@keyframes shakeError {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+.animate-shake {
+  animation: shakeError 0.35s ease-in-out;
 }
 
 /* 橫線筆記紙背景與空白提示樣式 */

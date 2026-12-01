@@ -28,10 +28,15 @@
               <i data-lucide="graduation-cap" class="w-4 h-4 text-amber-300"></i>
               <span>民國 85 年畢業・珍藏青春同窗情誼</span>
             </div>
-            <!-- Firestore 即時同步狀態徽章 -->
-            <div id="sync-status-badge" onclick="showSyncDetails()" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-cream-100 text-xs sm:text-sm font-medium backdrop-blur-sm transition hover:bg-white/20" title="點擊查看雲端同步狀態說明">
+            <!-- Firestore 即時同步狀態徽章（僅解鎖後顯示詳細連線） -->
+            <div id="sync-status-badge" onclick="showSyncDetails()" class="hidden cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-cream-100 text-xs sm:text-sm font-medium backdrop-blur-sm transition hover:bg-white/20" title="點擊查看雲端同步狀態說明">
               <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
               <span id="sync-status-text">🟡 正在連線至 Firestore 雲端...</span>
+            </div>
+            <!-- 未解鎖時的隱私保護徽章 -->
+            <div id="locked-header-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/25 border border-rose-300/40 text-rose-100 text-xs sm:text-sm font-medium backdrop-blur-sm">
+              <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-300"></i>
+              <span>🔒 個資保護模式・需輸入密碼解鎖</span>
             </div>
           </div>
           <h1 class="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-wide text-white flex flex-wrap items-center gap-3">
@@ -39,12 +44,48 @@
             <span class="text-amber-300 text-xl sm:text-2xl lg:text-3xl font-semibold">同學通訊錄</span>
           </h1>
           <p class="text-cream-200/90 text-sm sm:text-base mt-2 max-w-2xl">
-            彙整全班同學最新聯絡方式與近況動態。所有個資皆安全儲存於雲端資料庫並即時同步，手機與電腦皆可隨時更新。
+            彙整全班同學最新聯絡方式與近況動態。為保護全班同學個人資料隱私，請先輸入班級專屬密碼登入後方可檢視與編輯。
           </p>
         </div>
 
-        <!-- 右側快捷功能按鈕組 -->
-        <div class="flex flex-wrap items-center gap-2.5 no-print">
+        <!-- 右側區域 A：未輸入密碼時顯示的快捷密碼登入框 -->
+        <div id="header-login-box" class="bg-white/10 border border-amber-300/40 rounded-2xl p-3.5 sm:p-4 backdrop-blur-md shadow-lg max-w-md w-full lg:w-auto no-print">
+          <form onsubmit="handlePasswordLogin(event)" class="space-y-2">
+            <label for="header-password-input" class="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-200">
+              <span>🔑</span>
+              <span>請輸入登入密碼才能看到全部通訊錄</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <div class="relative flex-1">
+                <input
+                  type="password"
+                  id="header-password-input"
+                  placeholder="輸入班級通訊錄密碼..."
+                  autocomplete="current-password"
+                  class="w-full pl-3.5 pr-9 py-2 rounded-xl bg-white/95 text-forest-950 placeholder-gray-400 text-sm font-semibold border border-amber-300 focus:ring-2 focus:ring-amber-400 outline-none"
+                />
+                <button
+                  type="button"
+                  onclick="togglePasswordVisibility('header-password-input', 'header-eye-icon')"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-forest-900"
+                  title="顯示或隱藏密碼"
+                >
+                  <i id="header-eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <button
+                type="submit"
+                class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-md transition active:scale-95"
+              >
+                <i data-lucide="unlock" class="w-4 h-4"></i>
+                <span>解鎖檢視</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 右側區域 B：解鎖後才顯示的功能按鈕組（預設 hidden） -->
+        <div id="header-action-buttons" class="hidden flex-wrap items-center gap-2.5 no-print">
           <button onclick="openAddModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-medium text-sm shadow-md transition active:scale-95">
             <i data-lucide="user-plus" class="w-4 h-4"></i>
             <span>新增同學/師長</span>
@@ -63,13 +104,83 @@
             <span>聚餐地點資訊</span>
             <span id="gathering-status-dot" class="hidden w-2 h-2 rounded-full bg-amber-300" title="已設定聚餐資訊"></span>
           </button>
+          <button onclick="lockAddressBook()" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 text-rose-100 border border-rose-300/30 font-medium text-xs sm:text-sm backdrop-blur-sm transition active:scale-95" title="重新鎖定通訊錄並隱藏個資">
+            <i data-lucide="lock" class="w-4 h-4"></i>
+            <span>重新上鎖</span>
+          </button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- 主要內容容器 -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+  <!-- 未輸入密碼時的主畫面隱私鎖定門禁卡片 -->
+  <section id="privacy-lock-screen" class="flex-1 max-w-2xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 flex items-center justify-center">
+    <div class="bg-white rounded-3xl p-7 sm:p-10 border-2 border-amber-300/80 card-shadow w-full text-center space-y-6">
+      <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-forest-800 to-forest-950 text-amber-300 flex items-center justify-center mx-auto shadow-lg relative">
+        <i data-lucide="shield-lock" class="w-10 h-10"></i>
+        <span class="absolute -bottom-2 -right-2 text-2xl bg-amber-400 rounded-full w-8 h-8 flex items-center justify-center shadow">🔐</span>
+      </div>
+
+      <div class="space-y-2">
+        <span class="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold tracking-wider">
+          個人資料隱私保護中
+        </span>
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-forest-900">
+          請輸入登入密碼以檢視全部通訊錄
+        </h2>
+        <p class="text-sm sm:text-base text-gray-600 max-w-md mx-auto leading-relaxed">
+          為避免全班同學與師長的手機號碼、LINE ID 與居住地址外流，所有個人資料及操作功能皆已加密隱藏。輸入正確密碼後即可完整開啟。
+        </p>
+      </div>
+
+      <form onsubmit="handleMainLockLogin(event)" class="max-w-md mx-auto space-y-3.5 text-left">
+        <div>
+          <label for="main-password-input" class="block text-xs font-bold text-forest-900 mb-1.5">
+            🔑 班級通訊錄專屬密碼（輸入後按 Enter 或點擊解鎖）
+          </label>
+          <div class="relative">
+            <i data-lucide="key-round" class="w-5 h-5 text-amber-600 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              type="password"
+              id="main-password-input"
+              required
+              placeholder="請在此輸入登入密碼..."
+              autocomplete="current-password"
+              class="w-full pl-11 pr-11 py-3 rounded-xl bg-cream-50 border-2 border-cream-300 focus:border-forest-800 focus:ring-2 focus:ring-forest-800/20 outline-none text-base font-bold text-forest-950 tracking-wider transition"
+            />
+            <button
+              type="button"
+              onclick="togglePasswordVisibility('main-password-input', 'main-eye-icon')"
+              class="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-forest-800 p-1"
+              title="顯示或隱藏密碼"
+            >
+              <i id="main-eye-icon" data-lucide="eye" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <p id="login-error-msg" class="hidden text-xs font-semibold text-rose-600 mt-2 flex items-center gap-1">
+            <span>❌ 密碼輸入錯誤，請重新確認或洽詢班長／同學會籌備窗口！</span>
+          </p>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-forest-800 to-forest-700 hover:from-forest-700 hover:to-forest-800 text-white font-bold text-base shadow-lg flex items-center justify-center gap-2 transition active:scale-[0.99]"
+        >
+          <i data-lucide="unlock" class="w-5 h-5 text-amber-300"></i>
+          <span>驗證密碼並開啟全部通訊錄</span>
+        </button>
+      </form>
+
+      <div class="pt-4 border-t border-cream-200 flex flex-wrap items-center justify-center gap-4 text-xs text-gray-500">
+        <span class="inline-flex items-center gap-1">🛡️ 隱藏所有個人聯絡方式</span>
+        <span class="inline-flex items-center gap-1">🔒 隱藏新增、匯出與更新紀錄</span>
+        <span class="inline-flex items-center gap-1">🍽️ 隱藏聚餐地點私密資訊</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主要內容容器（預設 hidden，必須輸入正確密碼解鎖後才顯示） -->
+  <main id="protected-main-content" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
 
     <!-- 1. 數據統計儀表板 -->
     <section aria-label="聯絡進度統計" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -259,7 +370,7 @@
   <footer class="bg-cream-200/70 border-t border-cream-300 mt-12 py-6 text-center text-xs sm:text-sm text-gray-600 no-print">
     <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
       <p class="font-serif font-semibold text-forest-900">大林國中三年七班（85年畢）同學會籌備聯絡網</p>
-      <p class="text-gray-500">所有聯絡個資皆存於雲端資料庫，支援即時同步與 Excel 試算表匯出。</p>
+      <p class="text-gray-500">所有聯絡個資皆受密碼保護並存於雲端資料庫，僅限本班同學與師長授權查閱。</p>
     </div>
   </footer>
 
@@ -460,7 +571,6 @@
   <!-- 🍽️ 聚餐地點資訊・多功能記事本 Modal -->
   <div id="gathering-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-forest-950/65 backdrop-blur-sm">
     <div class="bg-cream-50 rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-cream-300 overflow-hidden">
-      <!-- 頂部標題列 -->
       <div class="bg-gradient-to-r from-forest-900 via-forest-800 to-forest-700 text-white px-5 sm:px-6 py-4 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-300/30 flex items-center justify-center text-2xl shadow-inner">
@@ -479,9 +589,7 @@
         </button>
       </div>
 
-      <!-- 捲動主內容區 -->
       <div class="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5">
-
         <!-- 區塊一：聚餐重點資訊快填卡 -->
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-cream-300 shadow-sm space-y-3.5">
           <div class="flex items-center justify-between border-b border-cream-200 pb-2.5">
@@ -521,9 +629,8 @@
           </div>
         </div>
 
-        <!-- 區塊二：多功能記事本（富文本工具列 + 可愛貼圖面板 + 橫線筆記紙編輯區） -->
+        <!-- 區塊二：多功能記事本 -->
         <div class="bg-white rounded-2xl border border-cream-300 shadow-sm overflow-hidden">
-          <!-- 記事本頂部多功能工具列 -->
           <div class="bg-cream-100 px-3.5 py-2.5 border-b border-cream-300 flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1">
               <span class="text-xs font-bold text-forest-900 mr-1.5 flex items-center gap-1">
@@ -563,7 +670,6 @@
             </div>
           </div>
 
-          <!-- 可收合的可愛貼圖與表情面板 -->
           <div id="sticker-drawer" class="hidden bg-amber-50/80 border-b border-amber-200/80 p-3.5 space-y-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
@@ -574,18 +680,13 @@
                 收起 ▴
               </button>
             </div>
-
-            <!-- 精選向量可愛貼圖組 -->
             <div id="cute-svg-stickers-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-2"></div>
-
-            <!-- 常用可愛 Emoji 快捷列 -->
             <div class="pt-2 border-t border-amber-200/60 flex flex-wrap items-center gap-1.5">
               <span class="text-[11px] font-semibold text-amber-800 mr-1">快捷表情：</span>
               <div id="cute-emoji-bar" class="flex flex-wrap gap-1"></div>
             </div>
           </div>
 
-          <!-- 橫線筆記紙樣式富文本編輯區 -->
           <div
             id="gathering-notepad-editor"
             contenteditable="true"
@@ -613,13 +714,10 @@
             </label>
           </div>
 
-          <!-- 圖片卡片網格 -->
           <div id="gathering-photos-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5"></div>
         </div>
-
       </div>
 
-      <!-- 底部操作按鈕列 -->
       <div class="px-5 sm:px-6 py-3.5 bg-cream-100 border-t border-cream-300 flex items-center justify-between gap-3 shrink-0">
         <span class="text-xs text-gray-500 hidden sm:inline">💡 提示：點擊「儲存並雲端同步」後，全班同學皆可即時瀏覽最新聚餐資訊</span>
         <div class="flex items-center gap-2.5 ml-auto">

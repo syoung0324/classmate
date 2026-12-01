@@ -14,6 +14,18 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 // ==========================================
+// 0. 隱私保護密碼設定（可在此修改通行密碼）
+// ==========================================
+const VALID_PASSWORDS = ['dalin307', '85307'];
+const AUTH_SESSION_KEY = 'dalin_jhs_307_unlocked_v1';
+
+let isAuthenticated = false;
+let isFirestoreInitialized = false;
+let unsubscribeContacts = null;
+let unsubscribeLogs = null;
+let unsubscribeGathering = null;
+
+// ==========================================
 // 1. Firebase Firestore 初始化設定
 // ==========================================
 const firebaseConfig = {
@@ -112,15 +124,172 @@ let gatheringData = {
   address: '',
   contact: '',
   noteHtml: '',
-  photos: [], // [{ id, dataUrl, caption }]
+  photos: [],
   updatedAt: 0
 };
 
-let currentView = 'card'; // 'card' | 'table'
-let groupFilter = 'ALL';  // 'ALL' | 'BOYS' | 'GIRLS' | 'OTHER'
-let statusFilter = 'ALL'; // 'ALL' | 'HAS_CONTACT' | 'CONTACTED_ANY' | status string
-let logFilter = 'ALL';    // 'ALL' | 'CREATE' | 'UPDATE' | 'STATUS' | 'DELETE' | 'GATHERING'
+let currentView = 'card';
+let groupFilter = 'ALL';
+let statusFilter = 'ALL';
+let logFilter = 'ALL';
 let confirmCallback = null;
+
+// ==========================================
+// 1.5 密碼驗證與隱私鎖定控制
+// ==========================================
+function verifyPasswordInput(rawPwd) {
+  const trimmed = String(rawPwd || '').trim().toLowerCase();
+  return VALID_PASSWORDS.some(valid => valid.toLowerCase() === trimmed);
+}
+
+function handlePasswordLogin(event) {
+  event.preventDefault();
+  const input = document.getElementById('header-password-input');
+  const pwd = input ? input.value : '';
+  if (verifyPasswordInput(pwd)) {
+    unlockAddressBook();
+    if (input) input.value = '';
+  } else {
+    showLoginError(input);
+  }
+}
+
+function handleMainLockLogin(event) {
+  event.preventDefault();
+  const input = document.getElementById('main-password-input');
+  const pwd = input ? input.value : '';
+  if (verifyPasswordInput(pwd)) {
+    unlockAddressBook();
+    if (input) input.value = '';
+  } else {
+    showLoginError(input);
+  }
+}
+
+function showLoginError(inputEl) {
+  const errEl = document.getElementById('login-error-msg');
+  if (errEl) errEl.classList.remove('hidden');
+  if (inputEl) {
+    inputEl.classList.remove('animate-shake');
+    void inputEl.offsetWidth; // 觸發重繪重播動畫
+    inputEl.classList.add('animate-shake', 'border-rose-500');
+    inputEl.focus();
+    inputEl.select();
+  }
+  showToast('密碼錯誤，無法檢視通訊錄！', 'error');
+}
+
+function togglePasswordVisibility(inputId, iconId) {
+  const input = document.getElementById(inputId);
+  const icon = document.getElementById(iconId);
+  if (!input) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    if (icon) icon.setAttribute('data-lucide', 'eye-off');
+  } else {
+    input.type = 'password';
+    if (icon) icon.setAttribute('data-lucide', 'eye');
+  }
+  lucide.createIcons();
+}
+
+function unlockAddressBook(silent = false) {
+  isAuthenticated = true;
+  try {
+    sessionStorage.setItem(AUTH_SESSION_KEY, 'true');
+  } catch (e) {
+    // 忽略無痕模式 storage 限制
+  }
+
+  // 隱藏鎖定畫面與頂部密碼輸入框
+  document.getElementById('privacy-lock-screen')?.classList.add('hidden');
+  document.getElementById('header-login-box')?.classList.add('hidden');
+  document.getElementById('locked-header-badge')?.classList.add('hidden');
+  document.getElementById('login-error-msg')?.classList.add('hidden');
+
+  // 顯示頂部操作按鈕列、同步徽章與通訊錄主內容
+  const actionBtns = document.getElementById('header-action-buttons');
+  if (actionBtns) {
+    actionBtns.classList.remove('hidden');
+    actionBtns.classList.add('flex');
+  }
+
+  const syncBadge = document.getElementById('sync-status-badge');
+  if (syncBadge) {
+    syncBadge.classList.remove('hidden');
+    syncBadge.classList.add('inline-flex');
+  }
+
+  const mainContent = document.getElementById('protected-main-content');
+  if (mainContent) {
+    mainContent.classList.remove('hidden');
+  }
+
+  // 解鎖後才初始化 Firestore 並渲染通訊錄資料
+  if (!isFirestoreInitialized) {
+    isFirestoreInitialized = true;
+    initFirestoreSync();
+  } else {
+    renderMembers();
+  }
+
+  lucide.createIcons();
+  if (!silent) {
+    showToast('🔓 密碼驗證通過，已解鎖全部通訊錄與功能！');
+  }
+}
+
+function lockAddressBook() {
+  isAuthenticated = false;
+  try {
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+  } catch (e) {}
+
+  // 取消 Firestore 監聽並清空記憶體中的敏感資料
+  if (typeof unsubscribeContacts === 'function') {
+    unsubscribeContacts();
+    unsubscribeContacts = null;
+  }
+  if (typeof unsubscribeLogs === 'function') {
+    unsubscribeLogs();
+    unsubscribeLogs = null;
+  }
+  if (typeof unsubscribeGathering === 'function') {
+    unsubscribeGathering();
+    unsubscribeGathering = null;
+  }
+  isFirestoreInitialized = false;
+  members = [];
+  activityLogs = [];
+
+  // 關閉所有可能開啟的 Modal
+  ['edit-modal', 'datatools-modal', 'log-modal', 'gathering-modal', 'confirm-modal', 'photo-lightbox-modal'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+  });
+
+  // 清空 DOM 中的卡片與表格內容，確保完全不可見
+  const cardContainer = document.getElementById('card-view-container');
+  const tableBody = document.getElementById('table-body');
+  if (cardContainer) cardContainer.innerHTML = '';
+  if (tableBody) tableBody.innerHTML = '';
+
+  // 切換回鎖定狀態 UI
+  document.getElementById('protected-main-content')?.classList.add('hidden');
+  document.getElementById('header-action-buttons')?.classList.add('hidden');
+  document.getElementById('header-action-buttons')?.classList.remove('flex');
+  document.getElementById('sync-status-badge')?.classList.add('hidden');
+
+  document.getElementById('privacy-lock-screen')?.classList.remove('hidden');
+  document.getElementById('header-login-box')?.classList.remove('hidden');
+  document.getElementById('locked-header-badge')?.classList.remove('hidden');
+
+  lucide.createIcons();
+  showToast('🔒 已重新上鎖並隱藏所有同學個人資料');
+}
 
 // ==========================================
 // 2. 同步狀態 UI 更新與本機快取備援
@@ -155,6 +324,7 @@ function setSyncStatus(state, customMsg = '') {
 }
 
 function showSyncDetails() {
+  if (!isAuthenticated) return;
   if (isCloudConnected) {
     showToast(`已連線至 Firebase Firestore (${COLLECTION_NAME})，共載入 ${members.length} 筆雲端資料！`);
   } else {
@@ -163,6 +333,7 @@ function showSyncDetails() {
 }
 
 function loadLocalCache() {
+  if (!isAuthenticated) return;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -218,8 +389,10 @@ function clearLocalCache() {
   location.reload();
 }
 
-// 啟動 Firestore 即時監聽
+// 啟動 Firestore 即時監聽（僅在密碼解鎖後執行）
 function initFirestoreSync() {
+  if (!isAuthenticated) return;
+
   loadLocalCache();
   updateLogBadge();
   updateGatheringIndicator();
@@ -232,9 +405,10 @@ function initFirestoreSync() {
 
   // 1. 監聽通訊錄集合
   const colRef = collection(db, COLLECTION_NAME);
-  onSnapshot(
+  unsubscribeContacts = onSnapshot(
     colRef,
     (snapshot) => {
+      if (!isAuthenticated) return;
       const cloudList = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -276,9 +450,10 @@ function initFirestoreSync() {
     orderBy('timestamp', 'desc'),
     limit(150)
   );
-  onSnapshot(
+  unsubscribeLogs = onSnapshot(
     logQuery,
     (snapshot) => {
+      if (!isAuthenticated) return;
       const cloudLogs = [];
       snapshot.forEach((docSnap) => {
         cloudLogs.push({ id: docSnap.id, ...docSnap.data() });
@@ -298,9 +473,10 @@ function initFirestoreSync() {
 
   // 3. 監聽聚餐地點資訊文件
   const gatheringDocRef = doc(db, SETTINGS_COLLECTION_NAME, GATHERING_DOC_ID);
-  onSnapshot(
+  unsubscribeGathering = onSnapshot(
     gatheringDocRef,
     (docSnap) => {
+      if (!isAuthenticated) return;
       if (docSnap.exists()) {
         const data = docSnap.data();
         gatheringData = {
@@ -330,6 +506,7 @@ function initFirestoreSync() {
 // 3. 寫入與渲染更新紀錄 Log
 // ==========================================
 async function recordActivityLog(actionType, seat, name, summary, details = []) {
+  if (!isAuthenticated) return;
   const now = Date.now();
   const roleLabel = actionType === 'GATHERING'
     ? '聚餐公告'
@@ -384,6 +561,7 @@ function formatDateTime(ts) {
 }
 
 function openLogModal() {
+  if (!isAuthenticated) return;
   const modal = document.getElementById('log-modal');
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -472,6 +650,7 @@ function renderLogs() {
 }
 
 function exportLogTxt() {
+  if (!isAuthenticated) return;
   if (activityLogs.length === 0) {
     showToast('目前尚無更新紀錄可匯出！', 'error');
     return;
@@ -576,6 +755,7 @@ function populateGatheringModalFields() {
 }
 
 function openGatheringModal() {
+  if (!isAuthenticated) return;
   initStickerDrawerUI();
   populateGatheringModalFields();
   const modal = document.getElementById('gathering-modal');
@@ -705,7 +885,6 @@ function copyGatheringSummary() {
   copyText(text, '聚餐邀約資訊');
 }
 
-// 圖片壓縮處理（確保 Firestore 文件大小安全）
 function compressImageFile(file, maxWidth = 960, quality = 0.72) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -852,6 +1031,7 @@ function renderGatheringPhotos() {
 }
 
 async function saveGatheringInfo() {
+  if (!isAuthenticated) return;
   const venueName = document.getElementById('g-venue-name').value.trim();
   const datetime = document.getElementById('g-datetime').value.trim();
   const address = document.getElementById('g-address').value.trim();
@@ -911,6 +1091,7 @@ async function saveGatheringInfo() {
 // 5. 統計數據更新與渲染
 // ==========================================
 function updateStatistics() {
+  if (!isAuthenticated) return;
   const total = members.length;
   const boysCount = members.filter(m => m.seat >= 1 && m.seat <= 25).length;
   const girlsCount = members.filter(m => m.seat >= 26 && m.seat <= 50).length;
@@ -958,6 +1139,7 @@ function updateStatistics() {
 // 6. 篩選、排序與檢視切換
 // ==========================================
 function getFilteredAndSortedMembers() {
+  if (!isAuthenticated) return [];
   const keyword = document.getElementById('search-input').value.trim().toLowerCase();
   const sortBy = document.getElementById('sort-select').value;
 
@@ -1110,6 +1292,7 @@ function formatSeat(seat) {
 }
 
 function renderMembers() {
+  if (!isAuthenticated) return;
   updateStatistics();
   const list = getFilteredAndSortedMembers();
   document.getElementById('visible-count').textContent = list.length;
@@ -1346,9 +1529,10 @@ function renderTable(list) {
 }
 
 // ==========================================
-// 8. 編輯、新增、快速狀態變更與刪除 (同步寫入 Firestore 並記錄 Log)
+// 8. 編輯、新增、快速狀態變更與刪除
 // ==========================================
 async function quickChangeStatus(id, newStatus) {
+  if (!isAuthenticated) return;
   const idx = members.findIndex(m => m.id === id);
   if (idx === -1) return;
 
@@ -1389,6 +1573,7 @@ async function quickChangeStatus(id, newStatus) {
 }
 
 function openEditModal(id) {
+  if (!isAuthenticated) return;
   const m = members.find(item => item.id === id);
   if (!m) return;
 
@@ -1414,6 +1599,7 @@ function openEditModal(id) {
 }
 
 function openAddModal() {
+  if (!isAuthenticated) return;
   const maxSeat = members.reduce((max, m) => Math.max(max, m.seat), 50);
   document.getElementById('field-id').value = '';
   document.getElementById('field-seat').value = maxSeat + 1;
@@ -1467,6 +1653,8 @@ function computeMemberDiff(oldMember, newPayload) {
 
 async function saveMemberForm(event) {
   event.preventDefault();
+  if (!isAuthenticated) return;
+
   const existingId = document.getElementById('field-id').value;
   const seat = parseInt(document.getElementById('field-seat').value, 10) || 0;
   const name = document.getElementById('field-name').value.trim();
@@ -1548,6 +1736,7 @@ async function saveMemberForm(event) {
 }
 
 function requestDeleteMember() {
+  if (!isAuthenticated) return;
   const id = document.getElementById('field-id').value;
   const m = members.find(item => item.id === id);
   if (!m) return;
@@ -1590,6 +1779,7 @@ function requestDeleteMember() {
 // 9. 匯出 Excel / CSV 試算表
 // ==========================================
 function openDataToolsModal() {
+  if (!isAuthenticated) return;
   const modal = document.getElementById('datatools-modal');
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -1603,6 +1793,7 @@ function closeDataToolsModal() {
 }
 
 function exportCSV() {
+  if (!isAuthenticated) return;
   const sorted = [...members].sort((a, b) => a.seat - b.seat);
   const headers = ['座號', '姓名', '聯絡狀態', '聯絡電話/手機', 'LINE ID', '電子信箱', '現居縣市/地址', '職業/服務單位', '備註/近況'];
   const rows = sorted.map(m => [
@@ -1636,6 +1827,7 @@ function exportCSV() {
 }
 
 function copyText(text, label = '內容') {
+  if (!isAuthenticated) return;
   const textarea = document.createElement('textarea');
   textarea.value = text;
   textarea.style.position = 'fixed';
@@ -1714,6 +1906,11 @@ function showToast(message, type = 'success') {
 });
 
 // 註冊全域函式供 HTML 內嵌事件呼叫
+window.handlePasswordLogin = handlePasswordLogin;
+window.handleMainLockLogin = handleMainLockLogin;
+window.togglePasswordVisibility = togglePasswordVisibility;
+window.lockAddressBook = lockAddressBook;
+
 window.openAddModal = openAddModal;
 window.openEditModal = openEditModal;
 window.closeEditModal = closeEditModal;
@@ -1758,8 +1955,17 @@ window.openPhotoLightbox = openPhotoLightbox;
 window.closePhotoLightbox = closePhotoLightbox;
 window.saveGatheringInfo = saveGatheringInfo;
 
-// 啟動 Firestore 雲端即時同步
+// 初始化畫面（預設保持上鎖狀態，僅在同分頁已解鎖時自動恢復）
 window.addEventListener('DOMContentLoaded', () => {
   lucide.createIcons();
-  initFirestoreSync();
+  let alreadyUnlocked = false;
+  try {
+    alreadyUnlocked = sessionStorage.getItem(AUTH_SESSION_KEY) === 'true';
+  } catch (e) {}
+
+  if (alreadyUnlocked) {
+    unlockAddressBook(true);
+  } else {
+    document.getElementById('main-password-input')?.focus();
+  }
 });
